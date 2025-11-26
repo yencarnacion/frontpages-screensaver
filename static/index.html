@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Front Page Screensaver</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #000;
+      color: #fff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden; /* Hide scrollbars */
+    }
+
+    body {
+      display: block;
+    }
+
+    #root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    #image-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    #frontpage-image {
+      display: block;
+      width: 100%; /* Force full width (zoom in) */
+      height: auto; /* Maintain aspect ratio */
+      position: absolute;
+      top: 0;
+      left: 0;
+      /* Improve text rendering during animation */
+      will-change: transform; 
+      backface-visibility: hidden; 
+    }
+
+    /* The animation class applied by JS */
+    .panning-active {
+      animation-name: pan-down;
+      animation-timing-function: linear; /* Constant speed for reading */
+      animation-fill-mode: forwards;    /* Stay at bottom when done */
+    }
+
+    /* Translate Y calculation:
+       Move from 0 (top) to: -100% (height of image) + 100vh (height of viewport).
+       This ensures the bottom of the image stops exactly at the bottom of the screen.
+    */
+    @keyframes pan-down {
+      from { transform: translateY(0); }
+      to { transform: translateY(calc(-100% + 100vh)); }
+    }
+
+    #caption {
+      position: absolute;
+      left: 1.5rem;
+      bottom: 1.5rem;
+      background: rgba(0, 0, 0, 0.6);
+      padding: 0.5rem 0.75rem;
+      border-radius: 4px;
+      font-size: 0.9rem;
+      pointer-events: none;
+      z-index: 10; /* Ensure caption stays on top of image */
+    }
+
+    #caption-name {
+      font-weight: 600;
+    }
+
+    #caption-date {
+      font-size: 0.8rem;
+      opacity: 0.9;
+    }
+
+    #status {
+      position: absolute;
+      top: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.9rem;
+      opacity: 0.8;
+      pointer-events: none;
+      z-index: 10;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    }
+
+    #paused-indicator {
+      position: absolute;
+      top: 1rem;
+      right: 1.5rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      background: rgba(0, 0, 0, 0.5);
+      font-size: 0.8rem;
+      letter-spacing: 0.12em;
+      display: none;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #message {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      font-size: 1.1rem;
+      opacity: 0.9;
+      max-width: 80%;
+      z-index: 20;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="root">
+    <div id="image-container">
+      <img id="frontpage-image" alt="Front page" />
+    </div>
+    <div id="caption">
+      <div id="caption-name"></div>
+      <div id="caption-date"></div>
+    </div>
+    <div id="status"></div>
+    <div id="paused-indicator">PAUSED</div>
+    <div id="message" hidden>No front pages available.</div>
+  </div>
+
+  <script>
+    (function () {
+      let frontpages = [];
+      let currentIndex = 0;
+      let rotationSeconds = 60;
+      let timerId = null;
+      let isPaused = false;
+
+      const imgEl = document.getElementById("frontpage-image");
+      const captionNameEl = document.getElementById("caption-name");
+      const captionDateEl = document.getElementById("caption-date");
+      const statusEl = document.getElementById("status");
+      const pausedEl = document.getElementById("paused-indicator");
+      const messageEl = document.getElementById("message");
+      const imageContainerEl = document.getElementById("image-container");
+
+      function setMessage(text) {
+        messageEl.textContent = text;
+        messageEl.hidden = false;
+        imageContainerEl.style.display = "none";
+      }
+
+      function clearMessage() {
+        messageEl.hidden = true;
+        imageContainerEl.style.display = "block";
+      }
+
+      // Display the current front page image and captions.
+      function showCurrentImage() {
+        if (!frontpages.length) {
+          setMessage("No front pages available.");
+          return;
+        }
+
+        // 1. Reset Animation: remove class and transform to reset position immediately
+        imgEl.classList.remove("panning-active");
+        
+        // Force reflow to ensure the browser registers the removal of the class
+        void imgEl.offsetWidth;
+
+        const fp = frontpages[currentIndex];
+        
+        // 2. Load new image
+        imgEl.src = fp.image_url;
+        captionNameEl.textContent = fp.name || "";
+        captionDateEl.textContent = fp.date || "";
+        statusEl.textContent = (currentIndex + 1) + " / " + frontpages.length;
+        clearMessage();
+
+        // 3. Setup Animation once image loads to ensure smooth start
+        // We set the duration equal to rotationSeconds
+        imgEl.style.animationDuration = `${rotationSeconds}s`;
+
+        // Only start panning once the image is loaded to prevent jumping
+        imgEl.onload = () => {
+             // Only add animation if image is taller than viewport
+             if (imgEl.scrollHeight > window.innerHeight) {
+                imgEl.classList.add("panning-active");
+             }
+        };
+      }
+
+      function nextImage() {
+        if (!frontpages.length) return;
+        currentIndex = (currentIndex + 1) % frontpages.length;
+        showCurrentImage();
+      }
+
+      function prevImage() {
+        if (!frontpages.length) return;
+        currentIndex = (currentIndex - 1 + frontpages.length) % frontpages.length;
+        showCurrentImage();
+      }
+
+      function startTimer() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+        }
+        if (!frontpages.length) return;
+
+        timerId = setInterval(function () {
+          if (!isPaused) {
+            nextImage();
+          }
+        }, rotationSeconds * 1000);
+      }
+
+      function stopTimer() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function setPaused(value) {
+        isPaused = value;
+        pausedEl.style.display = isPaused ? "block" : "none";
+        
+        // Optional: Freeze animation when paused
+        imgEl.style.animationPlayState = isPaused ? "paused" : "running";
+      }
+
+      function togglePause() {
+        setPaused(!isPaused);
+      }
+
+      // Load front pages from the backend screensaver API.
+      async function loadFrontpages() {
+        try {
+          const response = await fetch("/api/screensaver/frontpages", { cache: "no-store" });
+          if (!response.ok) {
+            setMessage("Failed to load front pages (HTTP " + response.status + ").");
+            console.error("Failed to load front pages:", response.status, response.statusText);
+            return;
+          }
+
+          // Rotation interval is passed via header from the Go server.
+          const headerVal = response.headers.get("X-Rotation-Seconds");
+          const parsed = parseInt(headerVal, 10);
+          if (!Number.isNaN(parsed) && parsed > 0) {
+            rotationSeconds = parsed;
+          }
+
+          const data = await response.json();
+          if (!Array.isArray(data) || data.length === 0) {
+            setMessage("No front pages available.");
+            frontpages = [];
+            stopTimer();
+            return;
+          }
+
+          frontpages = data;
+          currentIndex = 0;
+          showCurrentImage();
+          setPaused(false);
+          startTimer();
+        } catch (err) {
+          console.error("Error loading front pages:", err);
+          setMessage("Error loading front pages. See console for details.");
+          stopTimer();
+        }
+      }
+
+      // Keyboard controls
+      document.addEventListener("keydown", function (event) {
+        switch (event.key) {
+          case " ":
+            event.preventDefault();
+            nextImage();
+            break;
+          case "j":
+          case "J":
+            nextImage();
+            break;
+          case "k":
+          case "K":
+            prevImage();
+            break;
+          case "p":
+          case "P":
+            togglePause();
+            break;
+          default:
+            break;
+        }
+      });
+
+      window.addEventListener("load", function () {
+        loadFrontpages();
+      });
+    })();
+  </script>
+</body>
+
+</html>
